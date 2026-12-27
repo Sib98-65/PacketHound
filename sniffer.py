@@ -69,6 +69,15 @@ def classify_direction(src_ip, dst_ip):
         return "inbound"
     return "external"
 
+def is_connection_attempt(packet):
+    """True for a TCP SYN without ACK: someone is trying to open a connection."""
+    return bool(packet.haslayer(TCP) and packet[TCP].flags.S and not packet[TCP].flags.A)
+
+
+def count_probed_ports(pkts):
+    """Number of different ports this host tried to connect to. Replies don't count."""
+    return len({p["destination_port"] for p in pkts if p.get("is_syn")})
+
 def build_anomaly_alert(ip, features, baseline, host_is_local):
     """Turn one host flagged by Isolation Forest into an Alert with a plain-English explanation."""
     pkt_count, unique_ports, avg_size, pps = features
@@ -95,7 +104,7 @@ def build_anomaly_alert(ip, features, baseline, host_is_local):
         findings.append(f"sent {pkt_count} packets, far more than other hosts")
         checks.append("check whether this host is expected to be this busy")
         severity = higher(severity, "medium")
-    if pps > m_pps * 2.0:
+    if pps > m_pps * 2.0 and pps >= 500:
         findings.append(f"sent {pps:.1f} packets per second, which can mean flooding or automated scanning")
         checks.append("check whether a scheduled job or scanner is running")
         severity = higher(severity, "medium")
@@ -209,8 +218,7 @@ def show_summary_and_export(captured_data, export_file=None, detect_anomalies=Fa
             # skew the baseline or trigger false-positive anomalies.
             if pkt_count < MIN_PACKETS_PER_HOST:
                 continue
-
-            unique_ports = len(set(p["destination_port"] for p in pkts if p["destination_port"] != "N/A"))
+            unique_ports = count_probed_ports(pkts)
             avg_size = sum(p["size"] for p in pkts) / pkt_count
             epoch_times = [p["epoch_time"] for p in pkts]
             time_spread = max(epoch_times) - min(epoch_times)
@@ -453,7 +461,8 @@ def capture_packets(count=20, protocol_filter=None, interface=None, export_file=
                 "destination_port": dst_port,
                 "size": packet_size,
                 "direction": direction,
-                "from_this_machine": from_self
+                "from_this_machine": from_self,
+                "is_syn": is_connection_attempt(packet)
             })
 
             # Render to live table

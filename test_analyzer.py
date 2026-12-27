@@ -53,7 +53,12 @@ class AnomalyGuardTests(unittest.TestCase):
             sniffer.show_summary_and_export(packets, detect_anomalies=True)
         self.assertIn("More data needed", output.get())
 
-
+class PortCountTests(unittest.TestCase):
+    def test_only_connection_attempts_count(self):
+        attempts = [dict(packet(port=p), is_syn=True) for p in (8080, 9000, 9000)]
+        replies = [dict(packet(port=p), is_syn=False) for p in range(50000, 50008)]
+        self.assertEqual(sniffer.count_probed_ports(attempts + replies), 2)
+        
 class HealthTests(unittest.TestCase):
     def test_silence_raises_one_alert(self):
         monitor = SensorHealthMonitor("test", stall_seconds=15)
