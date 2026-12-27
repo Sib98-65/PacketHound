@@ -17,6 +17,7 @@ Built as a portfolio project to demonstrate practical networking, Python, and cy
 * **Session summary statistics** — protocol breakdown, top talkers, total data captured
 * **Graceful interrupt handling** — Ctrl+C mid-capture still saves data and shows a summary
 * **Anomaly detection** using scikit-learn (Isolation Forest) to flag source IPs showing potential port-scan or traffic-burst behavior
+* **Port-scan hints**: based on TCP connection attempts, so ordinary replies aren't mistaken for scanning
 * **Traffic direction awareness** — classifies each packet as outbound, inbound, or internal, so alerts distinguish a local device uploading from an external server streaming to you
 * **Plain-English alerts** — every finding has a severity, what happened, what normal looks like, and what to check next; the capturing machine is labeled and excluded so the tool doesn't accuse itself
 * **Sensor health monitoring** — alerts when capture goes silent or stops with an error, so a blind sensor isn't mistaken for a quiet network
@@ -151,14 +152,14 @@ HIGH — 10.0.0.5
 ***Exfiltration watch:**
 Runs after each capture. It alerts when a local device sends at least 3x more than it receives from one external destination, and either sends 1 MB or more, or sends 200 KB or more across six or more 10-second windows. Thresholds and approved destinations are set at the top of exfil.py.
 
-Running the test :
+***Running the test:**
 
 ```bash
 python -m unittest -v
 ```
-The tests use made-up packets, so they need no network or Administrator rights. They cover direction classification, alerts, the small-sample anomaly guard, sensor health, zone rules and exfiltration. They do not cover live capture or packet parsing.
+The tests use made-up packets, so they need no network or Administrator rights. They cover direction classification, alerts, connection-attempt counting, the small-sample anomaly guard, sensor health, zone rules and exfiltration. They do not cover live capture or packet parsing. 
 
-Summary
+***Summary:**
 Total packets captured: 10
 Protocol breakdown: TCP 80% | UDP 20%
 Top talkers: 192.168.1.5 (8 packets), 192.168.1.20 (2 packets)
@@ -235,6 +236,8 @@ Network Interface (Npcap/libpcap)
 - Local IPv6 detection assumes a /64 home prefix, and "this machine" labeling relies on matching the capture interface's MAC address. Both are best-effort.
 - Scapy is not built for high-throughput links, so this tool targets small networks, labs, and branch offices.
 - Exfiltration thresholds are fixed, judged per destination within one capture. Uploads split across many addresses can be missed, and backups or video calls can trigger alerts.
+- Port-scan detection counts TCP connection attempts (SYN) only, so UDP scans and TCP scans that don't use SYN are missed.
+- Flood warnings need at least 500 packets per second, so slower floods are not labeled as flooding.
 
 \---
 
