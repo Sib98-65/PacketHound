@@ -69,14 +69,32 @@ def classify_direction(src_ip, dst_ip):
         return "inbound"
     return "external"
 
+
 def is_connection_attempt(packet):
     """True for a TCP SYN without ACK: someone is trying to open a connection."""
     return bool(packet.haslayer(TCP) and packet[TCP].flags.S and not packet[TCP].flags.A)
 
 
+def is_syn_ack(packet):
+    """True for a TCP packet with both SYN and ACK set."""
+    return bool(packet.haslayer(TCP) and packet[TCP].flags.S and packet[TCP].flags.A)
+
+
+def mark_unsolicited_synacks(packets):
+    """Flag SYN-ACKs that don't answer any SYN seen earlier in this capture."""
+    asked = set()
+    for p in packets:
+        if p.get("is_syn"):
+            asked.add((p["source_ip"], p["source_port"], p["destination_ip"], p["destination_port"]))
+        elif p.get("is_synack"):
+            question = (p["destination_ip"], p["destination_port"], p["source_ip"], p["source_port"])
+            p["unsolicited"] = question not in asked
+
+
 def count_probed_ports(pkts):
-    """Number of different ports this host tried to connect to. Replies don't count."""
-    return len({p["destination_port"] for p in pkts if p.get("is_syn")})
+    """Ports this host probed: connection attempts and unasked-for SYN-ACKs."""
+    return len({p["destination_port"] for p in pkts if p.get("is_syn") or p.get("unsolicited")})
+
 
 def build_anomaly_alert(ip, features, baseline, host_is_local):
     """Turn one host flagged by Isolation Forest into an Alert with a plain-English explanation."""
@@ -124,6 +142,7 @@ def build_anomaly_alert(ip, features, baseline, host_is_local):
         check="; ".join(checks),
         details={"packets": pkt_count, "unique_ports": unique_ports, "avg_size": avg_size, "pps": pps},
     )
+
 
 def get_own_mac(interface=None):
     """MAC address of the interface we capture on. Packets sent by this machine carry it."""
@@ -187,7 +206,8 @@ def show_summary_and_export(captured_data, export_file=None, detect_anomalies=Fa
     # 3. Perform Anomaly Detection if enabled
     if detect_anomalies:
         summary_text.append("\n[bold magenta]Anomaly Detection (Isolation Forest):[/bold magenta]")
-        
+
+        mark_unsolicited_synacks(captured_data)
         # Group packets by unique source IP (excluding non-IP packets marked "N/A")
         ip_groups = {}
         for pkt in captured_data:
@@ -462,7 +482,8 @@ def capture_packets(count=20, protocol_filter=None, interface=None, export_file=
                 "size": packet_size,
                 "direction": direction,
                 "from_this_machine": from_self,
-                "is_syn": is_connection_attempt(packet)
+                "is_syn": is_connection_attempt(packet),
+                "is_synack": is_syn_ack(packet)
             })
 
             # Render to live table

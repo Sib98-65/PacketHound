@@ -71,6 +71,10 @@ class HealthTests(unittest.TestCase):
         monitor = SensorHealthMonitor("test", stall_seconds=0)
         self.assertIsNone(monitor.check(now=monitor._last_packet + 999))
 
+    def test_unasked_synacks_count(self):
+        probes = [dict(packet(src="10.0.0.9", port=p), is_synack=True) for p in (22, 80, 443)]
+        sniffer.mark_unsolicited_synacks(probes)
+        self.assertEqual(sniffer.count_probed_ports(probes), 3)
 
 class ZoneTests(unittest.TestCase):
     def setUp(self):

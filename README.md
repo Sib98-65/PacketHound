@@ -1,6 +1,6 @@
 # PacketHound
 
-A lightweight network watchdog built with Python and Scapy. It captures live traffic, shows it in a terminal dashboard, and raises plain-English alerts for unusual hosts, forbidden connections and a sensor that has gone blind.
+An explainable network watchdog for small networks, built with Python and Scapy. It captures live traffic, shows it in a terminal dashboard, and raises plain-English alerts for unusual hosts, forbidden connections, suspicious uploads and a sensor that has gone blind.
 
 !\[Demo](Demo.gif)
 
@@ -17,8 +17,9 @@ Built as a portfolio project to demonstrate practical networking, Python, and cy
 * **Session summary statistics** — protocol breakdown, top talkers, total data captured
 * **Graceful interrupt handling** — Ctrl+C mid-capture still saves data and shows a summary
 * **Anomaly detection** using scikit-learn (Isolation Forest) to flag source IPs showing potential port-scan or traffic-burst behavior
-* **Port-scan hints**: based on TCP connection attempts, so ordinary replies aren't mistaken for scanning
+* **Port-scan hints**: based on TCP connection attempts and unsolicited SYN-ACKs, so ordinary replies aren't mistaken for scanning
 * **Traffic direction awareness** — classifies each packet as outbound, inbound, or internal, so alerts distinguish a local device uploading from an external server streaming to you
+* **"This machine" labeling**: the capturing machine is excluded from anomaly comparison
 * **Plain-English alerts** — every finding has a severity, what happened, what normal looks like, and what to check next; the capturing machine is labeled and excluded so the tool doesn't accuse itself
 * **Sensor health monitoring** — alerts when capture goes silent or stops with an error, so a blind sensor isn't mistaken for a quiet network
 * **Zone rules** - define network zones and forbidden paths in zones.json
@@ -140,6 +141,11 @@ HIGH — 10.0.0.5
     Check: check why this host is probing many ports; check what this device is uploading and where it is going
 
 ```
+**Detection**
+
+**Anomaly detection:**
+Compares source hosts by packet count, probed ports, average packet size and packet rate. A host needs at least 5 packets to be judged, and at least 5 such hosts are needed. Flood warnings also require 500 packets per second or more.
+
 **Zone rules:**
 
 1. Edit `zones.json` to match your network. It is checked automatically after each capture.
@@ -157,7 +163,8 @@ Runs after each capture. It alerts when a local device sends at least 3x more th
 ```bash
 python -m unittest -v
 ```
-The tests use made-up packets, so they need no network or Administrator rights. They cover direction classification, alerts, connection-attempt counting, the small-sample anomaly guard, sensor health, zone rules and exfiltration. They do not cover live capture or packet parsing. 
+
+The tests use made-up packets, so they need no network or Administrator rights. They cover direction classification, alerts, port-probe counting, the small-sample anomaly guard, sensor health, zone rules and exfiltration. They do not cover live capture or packet parsing.
 
 ***Summary:**
 Total packets captured: 10
@@ -232,12 +239,13 @@ Network Interface (Npcap/libpcap)
 
 ## Known Limitations
 
-- With only a few qualifying hosts, Isolation Forest will always flag the most extreme one, so a single flag in a small capture is not proof of an attack. Detection is skipped when fewer than 5 hosts have enough traffic.
-- Local IPv6 detection assumes a /64 home prefix, and "this machine" labeling relies on matching the capture interface's MAC address. Both are best-effort.
-- Scapy is not built for high-throughput links, so this tool targets small networks, labs, and branch offices.
-- Exfiltration thresholds are fixed, judged per destination within one capture. Uploads split across many addresses can be missed, and backups or video calls can trigger alerts.
-- Port-scan detection counts TCP connection attempts (SYN) only, so UDP scans and TCP scans that don't use SYN are missed.
-- Flood warnings need at least 500 packets per second, so slower floods are not labeled as flooding.
+- With few qualifying hosts, Isolation Forest still flags the most extreme one, so one flag is not proof of an attack.
+- Port-scan detection covers SYN and unsolicited SYN-ACK packets. UDP, ACK, FIN, NULL and Xmas scans are not detected. A capture that starts mid-handshake can treat a reply as unsolicited.
+- Floods slower than 500 packets per second are not labeled as flooding.
+- Exfiltration is judged per destination within one capture, so uploads split across many addresses can be missed, and backups or video calls can trigger alerts.
+- Capturing on one computer mostly shows that computer's traffic. Watching a whole network needs a mirror (SPAN) port or gateway.
+- Local IPv6 detection assumes a /64 prefix, and "this machine" relies on the interface MAC address.
+- Scapy is not built for high-throughput links. 
 
 \---
 
