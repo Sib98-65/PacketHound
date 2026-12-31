@@ -24,9 +24,10 @@ class Alert:
     def render(self):
         """Format the alert as Rich markup for the terminal summary."""
         color = SEVERITY_COLORS.get(self.severity, "white")
+        label = "Why" if self.kind == "zone_violation" else "Normal"
         return (
             f"  [{color}]• {self.severity.upper()} — {self.host}[/{color}]\n"
             f"      What: {self.what}\n"
-            f"      Normal: {self.normal}\n"
+            f"      {label}: {self.normal}\n"
             f"      Check: {self.check}"
         )
